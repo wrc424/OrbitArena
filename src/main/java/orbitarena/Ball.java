@@ -45,9 +45,4 @@ public class Ball {
         x = Math.clamp(x - (size - old) / 2, 0, Arena.SIZE - size);
         y = Math.clamp(y - (size - old) / 2, 0, Arena.SIZE - size);
     }
-
-    void draw(Graphics g) {
-        g.setColor(color);
-        g.fillOval(x, y, size, size);
-    }
 }

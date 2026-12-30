@@ -7,7 +7,7 @@ import java.util.function.IntUnaryOperator;
 /** 仅由定时线程持有。每帧先移动，再处理收集、吞并，最后编码。 */
 final class Arena {
     static final int SIZE = 720;
-    static final int[] COLORS = {0x56E4C0, 0xFFA96F, 0x77B9FF, 0xFF7799, 0xCBA1FF};
+    static final int[] COLORS = {0x56E4C0, 0xFFA96F, 0x77B9FF, 0xFF7799, 0xCBA1FF, 0xEE70EF, 0xBCF56B, 0x64F1FF};
     final Map<Integer, Ball> players = new TreeMap<>();
     final List<Point> food = new ArrayList<>();
     final Random random;

@@ -37,9 +37,23 @@ public final class Client extends JPanel {
     volatile String status = "CONNECTING";
     volatile int me, mask;
 
+    private final ArenaView display = new ArenaView();
+    private String serverHost;
+    private int serverPort;
+
+    private void reconnect() {
+        status = "CONNECTING";
+        view = new View(0, List.of(), List.of());
+        display.reset();
+        mask = me = 0;
+        repaint();
+        Thread.startVirtualThread(() -> connect(serverHost, serverPort));
+    }
+
     void connect(String host, int port) {
-        try (Socket socket = new Socket(host, port);
-             var in = new DataInputStream(socket.getInputStream())) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new java.net.InetSocketAddress(host, port), 4000);
+            var in = new DataInputStream(socket.getInputStream());
             socket.setTcpNoDelay(true);
             socket.setSoTimeout(5000);
             me = in.readInt();
@@ -65,71 +79,17 @@ public final class Client extends JPanel {
     @Override protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics);
         Graphics2D g = (Graphics2D) graphics.create();
-        double scale = Math.min(getWidth() / 960.0, getHeight() / 720.0);
-        g.translate((getWidth() - 960 * scale) / 2, (getHeight() - 720 * scale) / 2);
+        double scale = Math.min(getWidth() / 1040.0, getHeight() / 768.0);
+        g.translate((getWidth() - 1040 * scale) / 2, (getHeight() - 768 * scale) / 2);
         g.scale(scale, scale);
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        g.setPaint(new GradientPaint(0, 0, new Color(0x11253D), 720, 700, new Color(0x081122)));
-        g.fillRect(0, 0, 720, 720);
-        var frame = view;
-        g.setColor(new Color(0x294051));
-        for (int x = 0; x < 720; x += 30)
-            for (int y = 0; y < 720; y += 30) g.fillOval(x, y, 3, 3);
-        for (Point p : frame.food) {
-            g.setColor(new Color(0x393644));
-            g.fillOval(p.x - 8, p.y - 8, 16, 16);
-            g.setColor(new Color(0xFFDA87));
-            g.fillOval(p.x - 4, p.y - 4, 8, 8);
-        }
-        int cooldown = 0;
-        for (Ball b : frame.players) {
-            g.setStroke(new BasicStroke(2));
-            if (b.id == me) {
-                cooldown = b.cooldown;
-                g.setColor(Color.WHITE);
-                g.drawOval(b.x - 5, b.y - 5, b.size + 10, b.size + 10);
-            }
-            if (b.shield > 0) {
-                g.setColor(b.color);
-                g.drawArc(b.x - 10, b.y - 10, b.size + 20, b.size + 20, 90, b.shield * 360 / 75);
-            }
-            b.draw(g);
-            g.setColor(new Color(0x0A1729));
-            g.setFont(new Font("Dialog", Font.BOLD, 14));
-            g.drawString("" + b.id, b.x + b.size / 2 - 5, b.y + b.size / 2 + 5);
-        }
-        g.setColor(new Color(0x0C192C));
-        g.fillRect(720, 0, 240, 720);
-        g.setColor(Color.WHITE);
-        g.setFont(new Font("Dialog", Font.BOLD, 26));
-        g.drawString("Orbit Arena", 746, 55);
-        g.setFont(new Font("Monospaced", Font.BOLD, 15));
-        g.setColor(new Color(0x56E4C0));
-        g.drawString(status + "  /  P" + me, 746, 88);
-        g.setColor(new Color(0x9CB5D0));
-        g.drawString("TOP  08       SCORE", 746, 145);
-        int y = 185;
-        for (Ball b : frame.players.stream().limit(8).toList()) {
-            g.setColor(b.color);
-            g.drawString("P" + b.id + (b.id == me ? "  YOU" : ""), 746, y);
-            g.drawString("" + b.score, 879, y);
-            y += 36;
-        }
-        g.setColor(Color.WHITE);
-        g.drawString("ARROWS    Move", 746, 556);
-        g.drawString("SPACE     Dash", 746, 588);
-        g.setColor(new Color(0x56E4C0));
-        g.fillRoundRect(746, 610, 182 * (90 - cooldown) / 90, 6, 6, 6);
-        g.setColor(new Color(0x9CB5D0));
-        g.drawString("FRAME " + frame.tick, 746, 678);
+        display.draw(g, view, me, status);
         g.dispose();
     }
 
     void showGame() {
         JFrame f = new JFrame("Orbit Arena");
         f.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setPreferredSize(new Dimension(880, 660));
+        setPreferredSize(new Dimension(1040, 768));
         setBackground(new Color(0x081122));
         f.add(this);
         f.addKeyListener(new KeyAdapter() {
@@ -143,7 +103,10 @@ public final class Client extends JPanel {
                     default -> 0;
                 };
             }
-            public void keyPressed(KeyEvent e) { mask |= bit(e); }
+            public void keyPressed(KeyEvent e) {
+                if (e.getKeyCode() == KeyEvent.VK_R && status.equals("OFFLINE")) reconnect();
+                else mask |= bit(e);
+            }
             public void keyReleased(KeyEvent e) { mask &= ~bit(e); }
         });
         f.addWindowFocusListener(new WindowAdapter() {
@@ -157,9 +120,10 @@ public final class Client extends JPanel {
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
             Client client = new Client();
+            client.serverHost = args.length > 0 ? args[0] : "127.0.0.1";
+            client.serverPort = args.length > 1 ? Integer.parseInt(args[1]) : 9527;
             client.showGame();
-            Thread.startVirtualThread(() -> client.connect(args.length > 0 ? args[0] : "127.0.0.1",
-                    args.length > 1 ? Integer.parseInt(args[1]) : 9527));
+            client.reconnect();
         });
     }
 }
